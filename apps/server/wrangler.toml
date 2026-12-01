@@ -1,0 +1,43 @@
+name = "lantern-table-rooms"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://fhw0914.github.io"
+IDLE_HOURS = "48"
+FINISHED_HOURS = "24"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[[ratelimits]]
+name = "ADMISSIONS"
+namespace_id = "190314"
+simple = { limit = 30, period = 60 }
+
+[env.local]
+name = "lantern-table-local"
+
+[env.local.vars]
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
+IDLE_HOURS = "48"
+FINISHED_HOURS = "24"
+
+[[env.local.durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[env.local.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[[env.local.ratelimits]]
+name = "ADMISSIONS"
+namespace_id = "190315"
+simple = { limit = 30, period = 60 }

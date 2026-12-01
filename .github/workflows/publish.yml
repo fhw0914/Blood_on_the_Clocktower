@@ -1,0 +1,148 @@
+name: Publish table
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-table
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      api: ${{ steps.endpoint.outputs.api }}
+      entry: ${{ steps.bundle.outputs.entry }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/configure-pages@v5
+        id: pages
+      - run: npm ci
+      - name: Deploy the room service when credentials are set
+        id: backend
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" && -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            exit 0
+          fi
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "::error::Configure both CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+          npm run deploy:server | tee "$RUNNER_TEMP/worker-release.log"
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+      - name: Select and check the public API
+        id: endpoint
+        env:
+          API_OVERRIDE: ${{ vars.VITE_API_BASE_URL }}
+          DEPLOYED: ${{ steps.backend.outputs.deployed }}
+          PAGE_ORIGIN: ${{ steps.pages.outputs.origin }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync, readFileSync } from 'node:fs'
+          import { setTimeout as delay } from 'node:timers/promises'
+          let api = (process.env.API_OVERRIDE || '').trim()
+          if (!api && process.env.DEPLOYED === 'true') {
+            const log = readFileSync(process.env.RUNNER_TEMP + '/worker-release.log', 'utf8')
+            api = log.match(/https:\/\/lantern-table-rooms\.[\w-]+\.workers\.dev\b/i)?.[0] || ''
+            if (!api) throw Error('Worker deployed. Set the repository variable VITE_API_BASE_URL to its public HTTPS address, then rerun.')
+          }
+          if (api) {
+            const url = new URL(api)
+            if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw Error('VITE_API_BASE_URL requires a public HTTPS base URL.')
+            api = url.href.replace(/\/+$/, '')
+            for (let attempt = 1; ; attempt++) {
+              try {
+                const health = await fetch(api + '/health', { headers: { Origin: process.env.PAGE_ORIGIN }, signal: AbortSignal.timeout(8000) })
+                if (!health.ok || !(await health.json()).ok) throw Error('Public API health check failed.')
+                break
+              } catch (error) {
+                if (attempt >= 6) throw error
+                await delay(2500)
+              }
+            }
+          } else {
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Publishing the interface only. Set up the room service before inviting players.\n')
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, 'api=' + api + '\n')
+          JS
+      - name: Build Pages bundle
+        id: bundle
+        env:
+          VITE_API_BASE_URL: ${{ steps.endpoint.outputs.api }}
+        run: |
+          npm run build
+          node --input-type=module <<'JS'
+          import { appendFileSync, readFileSync } from 'node:fs'
+          const html = readFileSync('apps/web/dist/index.html', 'utf8')
+          const entry = html.match(/<script\b[^>]*\bsrc=["']([^"']+)["']/i)?.[1]
+          if (!entry) throw Error('Missing built JavaScript entry.')
+          appendFileSync(process.env.GITHUB_OUTPUT, 'entry=' + entry + '\n')
+          JS
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: apps/web/dist
+
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.release.outputs.page_url }}
+    outputs:
+      url: ${{ steps.release.outputs.page_url }}
+    steps:
+      - name: Publish GitHub Pages
+        id: release
+        uses: actions/deploy-pages@v4
+
+  verify:
+    needs: [build, pages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Verify the released URLs and test an isolated room
+        env:
+          PAGES_URL: ${{ needs.pages.outputs.url }}
+          EXPECTED_ENTRY: ${{ needs.build.outputs.entry }}
+          VITE_API_BASE_URL: ${{ needs.build.outputs.api }}
+        run: node .github/workflows/scripts/verify-public.mjs
+      - name: Install the production browser check
+        if: needs.build.outputs.api != ''
+        run: |
+          npm ci
+          npx --no-install playwright install --with-deps chromium
+      - name: Play a round through the published interface
+        if: needs.build.outputs.api != ''
+        env:
+          TEST_WEB_URL: ${{ needs.pages.outputs.url }}
+        run: node --test tests/browser.test.mjs

@@ -1,0 +1,39 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:e2e
+      - run: npm run build
+      - name: Test six independent browser seats against the local Worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+          TEST_WEB_URL: http://localhost:5173
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          node scripts/dev.mjs > "$RUNNER_TEMP/table-dev.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 \
+            http://localhost:5173/room-api/health > /dev/null
+          node --test tests/browser.test.mjs

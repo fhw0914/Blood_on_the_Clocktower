@@ -1,0 +1,33 @@
+{
+  "name": "dusk-harbor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite --config vite.config.ts",
+    "dev:server": "wrangler dev --env local --config apps/server/wrangler.toml --inspector-port 0",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build --config vite.config.ts",
+    "test": "node --test tests/room.test.mjs",
+    "test:e2e": "node --test tests/multiplayer.test.mjs",
+    "deploy:server": "wrangler deploy --config apps/server/wrangler.toml",
+    "test:browser": "node --test tests/browser.test.mjs"
+  },
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "playwright": "1.57.0",
+    "typescript": "5.9.3",
+    "vite": "8.0.13",
+    "wrangler": "4.92.0"
+  }
+}
