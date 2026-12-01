@@ -28,6 +28,6 @@ npx playwright install chromium
 node --test tests/browser.test.mjs
 ```
 
-- 在执行本地协议测试的工作环境中，Chromium 启动文件缺失。本地记录不包含上述六浏览器套件的通过结果。GitHub Actions 会安装 Chromium，并从实际工作流记录报告该项结果。浏览器模拟视口也不能证明真机 Safari 或跨运营商网络已验证。
+- GitHub Actions 已在 Ubuntu 24.04 和 Chromium 上通过六个独立浏览器上下文的整局验证。一个桌面视口（1366 × 900）和五个手机尺寸视口（390 × 844）使用各自的席位，通过实际的本地 Worker 完成发牌、表决、重连、结束、同房重开及关闭。此次未使用实体手机或跨运营商网络。[查看通过的测试作业](https://github.com/fhw0914/Blood_on_the_Clocktower/actions/runs/46688134445/job/142787712695)
 - 正式联机需要前端连接已部署的 Worker。从 GitHub Actions 的发布记录查阅 Pages 和 Worker 的实际结果。发布检查还会针对实际线上地址运行六浏览器套件。本记录的本地连接全部使用测试房间，不代表已验证公网 HTTPS、WSS 或生产休眠/唤醒。
 - 可以设置 `TEST_WEB_URL` 对已部署网页运行浏览器测试。对独立 Worker 运行协议套件时设置 `TEST_API_URL` 和已允许的 `TEST_ORIGIN`。测试创建并关闭自己的房间。线上模式不会停止或重启外部服务。

@@ -72,7 +72,7 @@ PAGES_URL='实际游戏首页 HTTPS 地址' VITE_API_BASE_URL='实际 Worker HTT
 
 ## 房间清理、升级与回退
 
-主持人可关闭房间。默认结束或关闭满 24 小时，以及所有席位离线满 48 小时的房间，由 Durable Object alarm 清理。新对局继续使用同一个房间码。可在生产 `wrangler.toml` 调整 `FINISHED_HOURS` 和 `IDLE_HOURS` 后重新部署。请保留既有房间的 Worker 名称、类名和存储迁移记录，确保发布后仍能恢复席位。
+主持人关闭房间时，服务端立即清除私密数据并撤销入座凭据。默认情况下，已结束的对局或关闭后的房间码占位在 24 小时后清理；所有席位离线满 48 小时的房间由 Durable Object alarm 清理。新对局继续使用同一个房间码。可在生产 `wrangler.toml` 调整 `FINISHED_HOURS` 和 `IDLE_HOURS` 后重新部署。请保留既有房间的 Worker 名称、类名和存储迁移记录，确保发布后仍能恢复席位。
 
 前后端一起修复时，在新提交中撤销有问题的改动并推送至 `main`，让同一工作流重新检查和发布兼容版本。仅前端需要回退时，可撤销相关前端改动。后端紧急回退可在 Cloudflare **Workers & Pages → lantern-table-rooms → Deployments** 选择仍兼容现有房间数据的历史版本。跨 Durable Object 类迁移时平台可能拒绝回退，应发布兼容存储格式的修复。代码回退不会恢复已清理的房间。[Cloudflare 回退说明](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 
